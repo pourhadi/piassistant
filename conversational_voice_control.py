@@ -16,6 +16,7 @@ import torch
 import asyncio
 import logging
 from mcp_client import MCPVoiceIntegration
+from homebridge_runtime import ConfigError, load_settings
 
 class ConversationalVoiceControl:
     def __init__(self):
@@ -175,13 +176,14 @@ class ConversationalVoiceControl:
     
     def setup_homebridge(self):
         """Initialize Homebridge API connection"""
+        self.homebridge_token = None
         try:
-            # Homebridge API settings - you can configure these
-            self.homebridge_host = "pi1.local"  # or your Homebridge server IP
-            self.homebridge_port = 8581         # default Homebridge web UI port
-            self.homebridge_username = "dan"    # default username
-            self.homebridge_password = "windoze"  # default password
-            
+            self.homebridge_url, self.homebridge_username, self.homebridge_password = load_settings()
+        except ConfigError as e:
+            self.log(str(e), "INFO")
+            return
+
+        try:
             # Get auth token and try to get accessories from Homebridge
             self.homebridge_token = self.get_homebridge_auth_token()
             if self.homebridge_token:
@@ -522,13 +524,13 @@ class ConversationalVoiceControl:
             import requests
             import json
             
-            url = f"http://{self.homebridge_host}:{self.homebridge_port}/api/auth/login"
+            url = f"{self.homebridge_url}/api/auth/login"
             data = {
                 "username": self.homebridge_username,
                 "password": self.homebridge_password
             }
             
-            response = requests.post(url, json=data, timeout=5)
+            response = requests.post(url, json=data, timeout=5, allow_redirects=False)
             if response.status_code == 201:
                 token_data = response.json()
                 return token_data.get('access_token')
@@ -548,10 +550,10 @@ class ConversationalVoiceControl:
             if not hasattr(self, 'homebridge_token') or not self.homebridge_token:
                 return None
             
-            url = f"http://{self.homebridge_host}:{self.homebridge_port}/api/accessories"
+            url = f"{self.homebridge_url}/api/accessories"
             headers = {"Authorization": f"Bearer {self.homebridge_token}"}
             
-            response = requests.get(url, headers=headers, timeout=5)
+            response = requests.get(url, headers=headers, timeout=5, allow_redirects=False)
             if response.status_code == 200:
                 return response.json()
             else:
@@ -583,7 +585,7 @@ class ConversationalVoiceControl:
                             for char in service.get('characteristics', []):
                                 if characteristic_type in char.get('type', ''):
                                     # Send the command
-                                    url = f"http://{self.homebridge_host}:{self.homebridge_port}/api/accessories/{accessory['uniqueId']}"
+                                    url = f"{self.homebridge_url}/api/accessories/{accessory['uniqueId']}"
                                     headers = {"Authorization": f"Bearer {self.homebridge_token}"}
                                     
                                     data = {
@@ -591,7 +593,7 @@ class ConversationalVoiceControl:
                                         'value': value
                                     }
                                     
-                                    response = requests.put(url, json=data, headers=headers, timeout=5)
+                                    response = requests.put(url, json=data, headers=headers, timeout=5, allow_redirects=False)
                                     return response.status_code == 200
             
             return False
@@ -645,9 +647,10 @@ class ConversationalVoiceControl:
                     self.log(f"Red alert lighting error: {e}", "ERROR")
             
             # Start lighting in background
-            light_thread = threading.Thread(target=flash_red_light)
-            light_thread.daemon = True
-            light_thread.start()
+            if self.homebridge_token:
+                light_thread = threading.Thread(target=flash_red_light)
+                light_thread.daemon = True
+                light_thread.start()
             
             # Speak response
             self.speak_response("Red alert! All hands to battle stations!")

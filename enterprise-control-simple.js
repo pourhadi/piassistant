@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import React, { useState, useEffect } from 'react';
 import { render, Text, Box, useInput } from 'ink';
-import { spawn, execSync } from 'child_process';
+import { spawn, spawnSync, execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -815,11 +815,20 @@ print('✅ OpenAI TTS test successful')`;
 			switch (action) {
 				case 0: // Red Alert
 					try {
-					execSync(`ssh ${config.piAddress} "source ~/.bashrc && cd ${config.piPath} && source pyatv_env/bin/activate && python -c \\"import subprocess; subprocess.run(['mpg123', 'tng_red_alert1.mp3']); import requests; requests.post('http://pi1.local:8581/api/accessories/Govee Floor Lamp/services/Lightbulb/characteristics/On', json={'value': True}, auth=('dan', 'windoze')); import time; time.sleep(1); requests.post('http://pi1.local:8581/api/accessories/Govee Floor Lamp/services/Lightbulb/characteristics/Hue', json={'value': 0}, auth=('dan', 'windoze'))\\""`, { encoding: 'utf8' });
+						const quote = (value) => "'" + value.replace(/'/g, "'\"'\"'") + "'";
+						const remote = `cd -- ${quote(config.piPath)} && (mpg123 tng_red_alert1.mp3 || exit 1) && exec ./pyatv_env/bin/python homebridge_runtime.py`;
+						const result = spawnSync('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '--', config.piAddress, remote], {
+							encoding: 'utf8', timeout: 45000
+						});
+						if (result.status === 2) {
+							showActionResult('🚨 RED ALERT AUDIO', 'Klaxon played. Homebridge lighting skipped: configure the local settings on the Pi.', 'info');
+							break;
+						}
+						if (result.status !== 0 || result.error) throw new Error('Could not confirm the alert audio and lighting.');
 					showActionResult('🚨 RED ALERT ACTIVATED', 
 						'Red alert protocol has been successfully activated.\n\n' +
 						'🚨 TNG red alert klaxon playing\n' +
-						'🔴 Govee floor lamp flashing red\n' +
+						'🔴 Govee floor lamp set to red\n' +
 						'✅ All hands to battle stations!', 'error');
 					} catch (error) {
 						showActionResult('❌ RED ALERT ACTIVATION FAILED', 

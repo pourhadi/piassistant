@@ -437,3 +437,30 @@ This project brings the iconic USS Enterprise-D computer experience to life:
 **Live long and prosper!** 🖖
 
 For support, questions, or to share your Enterprise setup, visit our [Discussions](https://github.com/yourusername/enterprise-voice-control/discussions) page.
+
+## Local Homebridge settings
+
+On the Pi, as the same user that runs the voice service and SSH command, create a
+private configuration file at `~/.config/piassistant/homebridge.json`:
+
+```sh
+mkdir -p ~/.config/piassistant
+(umask 077; touch ~/.config/piassistant/homebridge.json)
+chmod 600 ~/.config/piassistant/homebridge.json
+```
+
+Edit the file locally with your own values (use HTTPS when available):
+
+```json
+{
+  "url": "https://homebridge.example.invalid:8581",
+  "username": "replace-locally",
+  "password": "replace-locally"
+}
+```
+
+Do not commit this file. If a previously embedded password was real or reused,
+rotate it before configuring the new value. Both entry points use this file; the
+terminal red-alert command plays its audio on the Pi and uses the Homebridge API
+for the accessory named `Govee Floor Lamp`. With Homebridge settings absent or
+invalid, voice startup continues and the terminal alert runs audio only.
